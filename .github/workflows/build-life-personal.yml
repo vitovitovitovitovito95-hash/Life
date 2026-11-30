@@ -1,0 +1,62 @@
+name: Build Life Personal APK
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Rebuild project ZIP
+        shell: bash
+        run: |
+          cat payload/part_*.txt | base64 -d > life-personal-project.zip
+          unzip -q life-personal-project.zip
+
+      - name: Patch manifest
+        shell: python
+        run: |
+          from pathlib import Path
+          import re
+          p=Path("LifePersonalAndroid/app/src/main/AndroidManifest.xml")
+          s=p.read_text()
+          s=re.sub(r'\s*<provider\b.*?/>', '', s, flags=re.S)
+          p.write_text(s)
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35
+        shell: bash
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build signed release APK
+        working-directory: LifePersonalAndroid
+        shell: bash
+        run: gradle assembleRelease --stacktrace
+
+      - name: Rename APK
+        shell: bash
+        run: cp LifePersonalAndroid/app/build/outputs/apk/release/app-release.apk Life-Personal-v1.0.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Life-Personal-APK
+          path: Life-Personal-v1.0.apk
+          if-no-files-found: error
